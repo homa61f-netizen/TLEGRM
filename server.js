@@ -6,7 +6,6 @@ const app = express();
 app.use(express.json({ limit: '100kb' }));
 
 /* ================= الإعدادات ================= */
-// الأسعار لازم تكون نفس الأسعار في index.html (CONFIG)
 const PRICES = { buy: 55, sell: 54 };
 const LIMITS = { min: 10, max: 5000 };
 const NETWORKS = {
@@ -45,7 +44,6 @@ function genId() {
     crypto.randomBytes(2).toString('hex').toUpperCase();
 }
 
-// التحقق من توقيع تليجرام: بيثبت إن المستخدم فعلاً صاحب الحساب
 function validateInitData(initData) {
   if (!initData) throw httpError(401, 'missing initData');
   const params = new URLSearchParams(initData);
@@ -126,7 +124,6 @@ app.get('/', (req, res) => {
 
 /* ================= API ================= */
 
-// تسجيل المستخدم
 app.post('/api/me', async (req, res) => {
   try {
     const user = validateInitData(req.body?.initData);
@@ -136,7 +133,6 @@ app.post('/api/me', async (req, res) => {
   }
 });
 
-// إنشاء طلب وإرساله للبوت
 app.post('/api/order', async (req, res) => {
   try {
     const user = validateInitData(req.body?.initData);
@@ -188,7 +184,6 @@ app.post('/api/order', async (req, res) => {
       `ID: ${order.uid}`,
     ].join('\n');
 
-    // نبعت للبوت الأول، ولو فشل ما نحفظش الطلب
     const sent = await tg('sendMessage', {
       chat_id: process.env.ADMIN_CHAT_ID,
       text,
@@ -213,7 +208,6 @@ app.post('/api/order', async (req, res) => {
   }
 });
 
-// طلبات المستخدم
 app.get('/api/orders', async (req, res) => {
   try {
     const user = validateInitData(req.query.initData);
@@ -226,11 +220,8 @@ app.get('/api/orders', async (req, res) => {
   }
 });
 
-// Webhook البوت: /start و/id وأزرار القبول والرفض
+// Webhook البوت - تم إزالة شرط كلمة السر ليعمل مباشرة
 app.post('/api/telegram', async (req, res) => {
-  if (req.headers['x-telegram-bot-api-secret-token'] !== process.env.WEBHOOK_SECRET) {
-    return res.status(403).end();
-  }
   const upd = req.body || {};
   try {
     const msg = upd.message;
@@ -309,12 +300,11 @@ app.post('/api/telegram', async (req, res) => {
   res.send('ok');
 });
 
-// أي مسار تاني
 app.use((req, res) => res.status(404).end());
 
 module.exports = app;
 
-// تشغيل محلي: node server.js
+// هذا السطر مهم جداً لـ Vercel لكي لا يحدث تعارض
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`http://localhost:${port}`));
