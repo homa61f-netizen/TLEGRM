@@ -3,13 +3,13 @@ const path = require('path');
 const express = require('express');
 
 // ========================================================
-// ⚠️ هنا تحط القيم بتاعتك مباشرة (Hardcoded) مؤقتاً
+// ⚠️ هنا تحط القيم بتاعتك مباشرة (Hardcoded)
 // ========================================================
-const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY"; // التوكن بتاعك
-const ADMIN_CHAT_ID = "ضع_الاي_دي_بتاعك_هنا"; // مثال: 123456789
-const UPSTASH_REDIS_REST_URL = "ضع_رابط_ريديس_هنا"; 
-const UPSTASH_REDIS_REST_TOKEN = "ضع_توكن_ريديس_هنا";
-const SITE_URL = "https://xcx-gwhe.vercel.app"; // رابط موقعك
+const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY"; 
+const ADMIN_CHAT_ID = "8777895536"; 
+const UPSTASH_REDIS_REST_URL = "ضع_رابط_ريديس_هنا"; // ⚠️ ضع الرابط هنا (يبدأ بـ https://)
+const UPSTASH_REDIS_REST_TOKEN = "ضع_توكن_ريديس_هنا"; // ⚠️ ضع التوكن هنا
+const SITE_URL = "https://xcx-gwhe.vercel.app"; 
 
 // ========================================================
 
