@@ -10,7 +10,7 @@ const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY";
 const ADMIN_CHAT_ID = "8777895536"; 
 const SITE_URL = "https://tlegrm.vercel.app/"; 
 const MONGODB_URI = "mongodb+srv://Vercel-Admin-atlas-bole-engine:NV0EwQi1rArfCyQB@atlas-bole-engine.iagtvvb.mongodb.net/?retryWrites=true&w=majority";
-const WELCOME_IMG = "https://t.imem.me/shshdhshshg/6";
+const WELCOME_IMG = "https://t.me/hhhhhhhkbgt/9";
 
 // ========================================================
 
