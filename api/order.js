@@ -1,6 +1,6 @@
 const {
   httpError, validateInitData, upsertUser, redis, tg, esc, genId,
-  PRICES, LIMITS, NETWORKS, PHONE_RE,
+  PRICES, LIMITS, NETWORKS, PHONE_RE, normDigits, normPhone,
 } = require('../lib/shared');
 
 module.exports = async (req, res) => {
@@ -10,13 +10,16 @@ module.exports = async (req, res) => {
     const profile = await upsertUser(user);
     const o = req.body?.order || {};
 
-    const usdt = Number(o.usdt);
+    const usdt = Number(normDigits(o.usdt));
     if (!(usdt >= LIMITS.min && usdt <= LIMITS.max)) throw httpError(400, 'bad amount');
     if (!['buy', 'sell'].includes(o.type)) throw httpError(400, 'bad type');
     if (!NETWORKS[o.net]) throw httpError(400, 'bad network');
     if (!['vodafone', 'orange'].includes(o.method)) throw httpError(400, 'bad method');
-    if (o.type === 'buy' && !NETWORKS[o.net].re.test(o.wallet || '')) throw httpError(400, 'bad wallet');
-    if (o.type === 'sell' && !PHONE_RE.test(o.phone || '')) throw httpError(400, 'bad phone');
+
+    const wallet = String(o.wallet || '').trim();
+    const phone = normPhone(o.phone);
+    if (o.type === 'buy' && !NETWORKS[o.net].re.test(wallet)) throw httpError(400, 'bad wallet');
+    if (o.type === 'sell' && !PHONE_RE.test(phone)) throw httpError(400, 'bad phone');
 
     const rate = PRICES[o.type];
     const order = {
@@ -30,14 +33,11 @@ module.exports = async (req, res) => {
       rate,
       egp: Math.round(usdt * rate * 100) / 100,
       method: o.method,
-      wallet: o.type === 'buy' ? o.wallet : '',
-      phone: o.type === 'sell' ? o.phone : '',
+      wallet: o.type === 'buy' ? wallet : '',
+      phone: o.type === 'sell' ? phone : '',
       status: 'processing',
       ts: Date.now(),
     };
-
-    await redis('SET', `order:${order.id}`, JSON.stringify(order));
-    await redis('LPUSH', `user:${user.id}:orders`, order.id);
 
     const isBuy = order.type === 'buy';
     const text = [
@@ -55,7 +55,8 @@ module.exports = async (req, res) => {
       `ID: ${order.uid}`,
     ].join('\n');
 
-    await tg('sendMessage', {
+    // نبعت للبوت الأول، ولو فشل ما نحفظش الطلب ونرجع السبب الحقيقي
+    const sent = await tg('sendMessage', {
       chat_id: process.env.ADMIN_CHAT_ID,
       text,
       parse_mode: 'HTML',
@@ -66,6 +67,12 @@ module.exports = async (req, res) => {
         ]],
       },
     });
+    if (!sent || !sent.ok) {
+      throw httpError(502, 'admin notify failed: ' + (sent?.description || 'unknown'));
+    }
+
+    await redis('SET', `order:${order.id}`, JSON.stringify(order));
+    await redis('LPUSH', `user:${user.id}:orders`, order.id);
 
     res.json({ id: order.id });
   } catch (e) {
