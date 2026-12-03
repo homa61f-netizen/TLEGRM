@@ -18,7 +18,10 @@
 
     var card = document.createElement('div');
     card.id = 'profileCard';
-    card.style.cssText = 'display:flex;align-items:center;gap:12px;background:#fff;border:1px solid rgba(37,99,235,.10);border-radius:18px;padding:12px 14px;margin-bottom:16px;box-shadow:0 10px 24px -18px rgba(30,64,175,.4)';
+    card.style.cssText =
+      'display:flex;align-items:center;gap:12px;background:#fff;' +
+      'border:1px solid rgba(37,99,235,.10);border-radius:18px;padding:12px 14px;' +
+      'margin-bottom:16px;box-shadow:0 10px 24px -18px rgba(30,64,175,.4)';
 
     var avatar = tgUser && tgUser.photo_url
       ? '<img src="' + esc(tgUser.photo_url) + '" alt="" style="width:46px;height:46px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px #EAF1FE">'
@@ -33,12 +36,14 @@
       : (state.lang === 'ar' ? 'افتح الصفحة من تليجرام' : 'Open from Telegram');
 
     card.innerHTML = avatar +
-      '<div style="min-width:0"><div style="font-weight:800;color:#0B1733;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</div>' +
-      '<div style="font-size:12px;color:#64748B;font-weight:600">' + esc(handle) + '</div></div>';
+      '<div style="min-width:0">' +
+      '<div style="font-weight:800;color:#0B1733;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</div>' +
+      '<div style="font-size:12px;color:#64748B;font-weight:600">' + esc(handle) + '</div>' +
+      '</div>';
     wrap.insertBefore(card, tabs);
   }
 
-  // تسجيل المستخدم في السيرفر أول مرة
+  // تسجيل المستخدم في السيرفر
   function register() {
     if (!initData) return;
     fetch('/api/me', {
@@ -99,7 +104,8 @@
       }).join('');
     } catch (e) {
       box.innerHTML = '<div class="card empty">' +
-        (state.lang === 'ar' ? 'افتح الصفحة من تليجرام عشان تشوف طلباتك' : 'Open from Telegram to see your orders') + '</div>';
+        (state.lang === 'ar' ? 'افتح الصفحة من تليجرام عشان تشوف طلباتك' : 'Open from Telegram to see your orders') +
+        '</div>';
     }
   };
 
