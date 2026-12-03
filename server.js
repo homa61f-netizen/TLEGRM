@@ -10,6 +10,7 @@ const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY";
 const ADMIN_CHAT_ID = "8777895536"; 
 const SITE_URL = "https://tlegrm.vercel.app/"; 
 const MONGODB_URI = "mongodb+srv://Vercel-Admin-atlas-bole-engine:NV0EwQi1rArfCyQB@atlas-bole-engine.iagtvvb.mongodb.net/?retryWrites=true&w=majority";
+const WELCOME_IMG = "https://t.imem.me/shshdhshshg/6";
 
 // ========================================================
 
@@ -129,6 +130,27 @@ function welcomeText() {
   ].join('\n');
 }
 
+async function sendWelcome(chatId) {
+  const keyboard = { inline_keyboard: [[{ text: '🚀 فتح المنصة', web_app: { url: SITE_URL } }]] };
+
+  const photoRes = await tg('sendPhoto', {
+    chat_id: chatId,
+    photo: WELCOME_IMG,
+    caption: welcomeText(),
+    parse_mode: 'HTML',
+    reply_markup: keyboard,
+  });
+
+  if (!photoRes || !photoRes.ok) {
+    await tg('sendMessage', {
+      chat_id: chatId,
+      text: welcomeText(),
+      parse_mode: 'HTML',
+      reply_markup: keyboard,
+    });
+  }
+}
+
 /* ================= الصفحة ================= */
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
@@ -203,7 +225,7 @@ app.post('/api/telegram', async (req, res) => {
       const text = msg.text.trim();
       const chatId = msg.chat.id;
       if (text.startsWith('/start')) {
-        await tg('sendMessage', { chat_id: chatId, text: welcomeText(), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🚀 فتح المنصة', web_app: { url: SITE_URL } }]] } });
+        await sendWelcome(chatId);
         return res.send('ok');
       }
       if (text === '/id') {
