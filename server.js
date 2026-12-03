@@ -2,6 +2,17 @@ const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 
+// ========================================================
+// ⚠️ هنا تحط القيم بتاعتك مباشرة (Hardcoded) مؤقتاً
+// ========================================================
+const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY"; // التوكن بتاعك
+const ADMIN_CHAT_ID = "ضع_الاي_دي_بتاعك_هنا"; // مثال: 123456789
+const UPSTASH_REDIS_REST_URL = "ضع_رابط_ريديس_هنا"; 
+const UPSTASH_REDIS_REST_TOKEN = "ضع_توكن_ريديس_هنا";
+const SITE_URL = "https://xcx-gwhe.vercel.app"; // رابط موقعك
+
+// ========================================================
+
 const app = express();
 app.use(express.json({ limit: '100kb' }));
 
@@ -13,7 +24,6 @@ const NETWORKS = {
   BEP20: { re: /^0x[a-fA-F0-9]{40}$/ },
 };
 const PHONE_RE = /^01[0125]\d{8}$/;
-const SITE_URL = process.env.SITE_URL || 'https://xcx-vert.vercel.app';
 
 /* ================= أدوات ================= */
 function httpError(status, message) {
@@ -55,7 +65,7 @@ function validateInitData(initData) {
     .map(([k, v]) => `${k}=${v}`)
     .join('\n');
 
-  const secret = crypto.createHmac('sha256', 'WebAppData').update(process.env.BOT_TOKEN || '').digest();
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
   const calc = crypto.createHmac('sha256', secret).update(dataCheck).digest('hex');
 
   if (!hash || calc.length !== hash.length ||
@@ -69,10 +79,10 @@ function validateInitData(initData) {
 }
 
 async function redis(...cmd) {
-  const r = await fetch(process.env.UPSTASH_REDIS_REST_URL, {
+  const r = await fetch(UPSTASH_REDIS_REST_URL, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`,
+      Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(cmd),
@@ -83,7 +93,7 @@ async function redis(...cmd) {
 }
 
 async function tg(method, body) {
-  const r = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/${method}`, {
+  const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -185,7 +195,7 @@ app.post('/api/order', async (req, res) => {
     ].join('\n');
 
     const sent = await tg('sendMessage', {
-      chat_id: process.env.ADMIN_CHAT_ID,
+      chat_id: ADMIN_CHAT_ID,
       text,
       parse_mode: 'HTML',
       reply_markup: {
@@ -220,7 +230,7 @@ app.get('/api/orders', async (req, res) => {
   }
 });
 
-// Webhook البوت - تم إزالة شرط كلمة السر ليعمل مباشرة
+// Webhook البوت
 app.post('/api/telegram', async (req, res) => {
   const upd = req.body || {};
   try {
@@ -257,7 +267,7 @@ app.post('/api/telegram', async (req, res) => {
     const answer = (text, alert = false) =>
       tg('answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: alert });
 
-    if (String(cq.from.id) !== String(process.env.ADMIN_CHAT_ID)) {
+    if (String(cq.from.id) !== String(ADMIN_CHAT_ID)) {
       await answer('غير مصرح', true);
       return res.send('ok');
     }
@@ -304,7 +314,6 @@ app.use((req, res) => res.status(404).end());
 
 module.exports = app;
 
-// هذا السطر مهم جداً لـ Vercel لكي لا يحدث تعارض
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`http://localhost:${port}`));
