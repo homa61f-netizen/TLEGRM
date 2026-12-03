@@ -8,7 +8,7 @@ const mongoose = require('mongoose');
 // ========================================================
 const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY"; 
 const ADMIN_CHAT_ID = "8777895536"; 
-const SITE_URL = "https://xcx-gwhe.vercel.app"; 
+const SITE_URL = "https://tlegrm.vercel.app/"; 
 const MONGODB_URI = "mongodb+srv://Vercel-Admin-atlas-bole-engine:NV0EwQi1rArfCyQB@atlas-bole-engine.iagtvvb.mongodb.net/?retryWrites=true&w=majority";
 
 // ========================================================
