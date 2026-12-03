@@ -1,4 +1,21 @@
-const { redis, tg } = require('../lib/shared');
+const { redis, tg, PRICES } = require('../lib/shared');
+
+const SITE_URL = process.env.SITE_URL || 'https://xcx-vert.vercel.app';
+
+function welcomeText() {
+  return [
+    '<b>أهلاً بيك في USDT P2P 👋</b>',
+    '',
+    'منصة تداول USDT بأسعار واضحة وتنفيذ سريع وآمن.',
+    '',
+    '━━━━━━━━━━━━━━',
+    `🟢 نشتري منك: <b>${PRICES.sell} EGP</b>`,
+    `🔴 نبيعلك: <b>${PRICES.buy} EGP</b>`,
+    '━━━━━━━━━━━━━━',
+    '',
+    'اضغط الزرار تحت عشان تفتح المنصة وتعمل طلبك.',
+  ].join('\n');
+}
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
@@ -8,22 +25,42 @@ module.exports = async (req, res) => {
 
   const upd = req.body || {};
   try {
-    // /start عشان البوت يقدر يبعت للعميل بعدين
-    if (upd.message && upd.message.text === '/start') {
-      await tg('sendMessage', {
-        chat_id: upd.message.chat.id,
-        text: 'أهلاً بيك في USDT P2P ✅\nهتوصلك إشعارات طلباتك هنا.',
-      });
-      return res.end('ok');
+    const msg = upd.message;
+    if (msg && msg.text) {
+      const text = msg.text.trim();
+      const chatId = msg.chat.id;
+
+      // /start: رسالة ترحيب وزرار يفتح المنصة
+      if (text.startsWith('/start')) {
+        await tg('sendMessage', {
+          chat_id: chatId,
+          text: welcomeText(),
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[{ text: '🚀 فتح المنصة', web_app: { url: SITE_URL } }]],
+          },
+        });
+        return res.end('ok');
+      }
+
+      // /id: يعرض الـ ID بتاعك عشان تحطه في ADMIN_CHAT_ID
+      if (text === '/id') {
+        await tg('sendMessage', {
+          chat_id: chatId,
+          text: `ID بتاعك: <code>${msg.from.id}</code>`,
+          parse_mode: 'HTML',
+        });
+        return res.end('ok');
+      }
     }
 
+    // أزرار القبول والرفض
     const cq = upd.callback_query;
     if (!cq) return res.end('ok');
 
     const answer = (text, alert = false) =>
       tg('answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: alert });
 
-    // الأزرار دي للأدمن بس
     if (String(cq.from.id) !== String(process.env.ADMIN_CHAT_ID)) {
       await answer('غير مصرح', true);
       return res.end('ok');
@@ -49,14 +86,12 @@ module.exports = async (req, res) => {
     const label = order.status === 'done' ? '✅ تم القبول' : '❌ تم الرفض';
     await answer(label);
 
-    // بيشيل الأزرار ويكتب الحالة جوه نفس الرسالة
     await tg('editMessageText', {
       chat_id: cq.message.chat.id,
       message_id: cq.message.message_id,
       text: `${cq.message.text}\n\n${label}`,
     });
 
-    // إشعار للعميل
     await tg('sendMessage', {
       chat_id: order.uid,
       text: order.status === 'done'
