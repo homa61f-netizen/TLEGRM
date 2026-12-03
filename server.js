@@ -1,20 +1,56 @@
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
+const mongoose = require('mongoose');
 
 // ========================================================
-// ⚠️ هنا تحط القيم بتاعتك مباشرة (Hardcoded)
+// القيم الثابتة (Hardcoded)
 // ========================================================
 const BOT_TOKEN = "9007696146:AAEoLuD1dtwXjF7YwbVHkVmQDs4vNUt-_HY"; 
 const ADMIN_CHAT_ID = "8777895536"; 
-const UPSTASH_REDIS_REST_URL = "ضع_رابط_ريديس_هنا"; // ⚠️ ضع الرابط هنا (يبدأ بـ https://)
-const UPSTASH_REDIS_REST_TOKEN = "ضع_توكن_ريديس_هنا"; // ⚠️ ضع التوكن هنا
 const SITE_URL = "https://xcx-gwhe.vercel.app"; 
+const MONGODB_URI = "mongodb+srv://Vercel-Admin-atlas-bole-engine:NV0EwQi1rArfCyQB@atlas-bole-engine.iagtvvb.mongodb.net/?retryWrites=true&w=majority";
 
 // ========================================================
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
+
+/* ================= الاتصال بـ MongoDB ================= */
+let isConnected = false;
+async function connectDB() {
+  if (isConnected) return;
+  await mongoose.connect(MONGODB_URI);
+  isConnected = true;
+}
+
+/* ================= نماذج البيانات ================= */
+const UserSchema = new mongoose.Schema({
+  id: { type: Number, unique: true },
+  name: String,
+  username: String,
+  photo: String
+});
+const User = mongoose.models.User || mongoose.model('User', UserSchema);
+
+const OrderSchema = new mongoose.Schema({
+  id: { type: String, unique: true },
+  uid: Number,
+  name: String,
+  username: String,
+  type: String,
+  net: String,
+  usdt: Number,
+  rate: Number,
+  egp: Number,
+  method: String,
+  wallet: String,
+  phone: String,
+  status: String,
+  ts: { type: Number, default: Date.now },
+  processedAt: Number
+});
+const Order = mongoose.models.Order || mongoose.model('Order', OrderSchema);
 
 /* ================= الإعدادات ================= */
 const PRICES = { buy: 55, sell: 54 };
@@ -31,27 +67,19 @@ function httpError(status, message) {
   e.status = status;
   return e;
 }
-
 function normDigits(v) {
-  return String(v ?? '')
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+  return String(v ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
 }
-
 function normPhone(v) {
   let p = normDigits(v).replace(/[\s\-()+]/g, '');
   if (p.length === 12 && p.startsWith('20')) p = '0' + p.slice(2);
   return p;
 }
-
 function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-
 function genId() {
-  return 'BV-' + Date.now().toString(36).toUpperCase().slice(-5) +
-    crypto.randomBytes(2).toString('hex').toUpperCase();
+  return 'BV-' + Date.now().toString(36).toUpperCase().slice(-5) + crypto.randomBytes(2).toString('hex').toUpperCase();
 }
 
 function validateInitData(initData) {
@@ -59,37 +87,13 @@ function validateInitData(initData) {
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');
   params.delete('hash');
-
-  const dataCheck = [...params.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([k, v]) => `${k}=${v}`)
-    .join('\n');
-
+  const dataCheck = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
   const secret = crypto.createHmac('sha256', 'WebAppData').update(BOT_TOKEN).digest();
   const calc = crypto.createHmac('sha256', secret).update(dataCheck).digest('hex');
-
-  if (!hash || calc.length !== hash.length ||
-      !crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) {
-    throw httpError(401, 'invalid signature');
-  }
+  if (!hash || calc.length !== hash.length || !crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) throw httpError(401, 'invalid signature');
   const authDate = Number(params.get('auth_date'));
   if (!authDate || Date.now() / 1000 - authDate > 86400) throw httpError(401, 'expired');
-
   return JSON.parse(params.get('user'));
-}
-
-async function redis(...cmd) {
-  const r = await fetch(UPSTASH_REDIS_REST_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(cmd),
-  });
-  const j = await r.json();
-  if (j.error) throw new Error(j.error);
-  return j.result;
 }
 
 async function tg(method, body) {
@@ -102,45 +106,38 @@ async function tg(method, body) {
 }
 
 async function upsertUser(u) {
+  await connectDB();
   const profile = {
     id: u.id,
     name: [u.first_name, u.last_name].filter(Boolean).join(' '),
     username: u.username || '',
     photo: u.photo_url || '',
   };
-  await redis('SET', `user:${u.id}`, JSON.stringify(profile));
+  await User.findOneAndUpdate({ id: u.id }, profile, { upsert: true });
   return profile;
 }
 
 function welcomeText() {
   return [
-    '<b>أهلاً بيك في USDT P2P 👋</b>',
-    '',
-    'منصة تداول USDT بأسعار واضحة وتنفيذ سريع وآمن.',
-    '',
+    '<b>أهلاً بيك في USDT P2P 👋</b>', '',
+    'منصة تداول USDT بأسعار واضحة وتنفيذ سريع وآمن.', '',
     '━━━━━━━━━━━━━━',
     `🟢 نشتري منك: <b>${PRICES.sell} EGP</b>`,
     `🔴 نبيعلك: <b>${PRICES.buy} EGP</b>`,
-    '━━━━━━━━━━━━━━',
-    '',
+    '━━━━━━━━━━━━━━', '',
     'اضغط الزرار تحت عشان تفتح المنصة وتعمل طلبك.',
   ].join('\n');
 }
 
 /* ================= الصفحة ================= */
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 /* ================= API ================= */
-
 app.post('/api/me', async (req, res) => {
   try {
     const user = validateInitData(req.body?.initData);
     res.json(await upsertUser(user));
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
-  }
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 app.post('/api/order', async (req, res) => {
@@ -161,76 +158,43 @@ app.post('/api/order', async (req, res) => {
     if (o.type === 'sell' && !PHONE_RE.test(phone)) throw httpError(400, 'bad phone');
 
     const rate = PRICES[o.type];
-    const order = {
-      id: genId(),
-      uid: user.id,
-      name: profile.name,
-      username: profile.username,
-      type: o.type,
-      net: o.net,
-      usdt,
-      rate,
-      egp: Math.round(usdt * rate * 100) / 100,
-      method: o.method,
-      wallet: o.type === 'buy' ? wallet : '',
-      phone: o.type === 'sell' ? phone : '',
-      status: 'processing',
-      ts: Date.now(),
-    };
+    const order = new Order({
+      id: genId(), uid: user.id, name: profile.name, username: profile.username,
+      type: o.type, net: o.net, usdt, rate, egp: Math.round(usdt * rate * 100) / 100,
+      method: o.method, wallet: o.type === 'buy' ? wallet : '', phone: o.type === 'sell' ? phone : '',
+      status: 'processing'
+    });
 
     const isBuy = order.type === 'buy';
     const text = [
-      `🆕 طلب جديد ${order.id}`,
-      '━━━━━━━━━━━━',
+      `🆕 طلب جديد ${order.id}`, '━━━━━━━━━━━━',
       isBuy ? '🟢 شراء USDT' : '🔴 بيع USDT',
-      `الكمية: ${order.usdt} USDT`,
-      `الشبكة: ${order.net}`,
-      `السعر: ${order.rate} EGP`,
-      `الإجمالي: ${order.egp} EGP`,
+      `الكمية: ${order.usdt} USDT`, `الشبكة: ${order.net}`, `السعر: ${order.rate} EGP`, `الإجمالي: ${order.egp} EGP`,
       isBuy ? `عنوان المحفظة: ${esc(order.wallet)}` : `رقم الاستلام: ${esc(order.phone)}`,
-      `الطريقة: ${order.method === 'vodafone' ? 'فودافون كاش' : 'أورنج كاش'}`,
-      '━━━━━━━━━━━━',
-      `العميل: ${esc(order.name)}${order.username ? ' (@' + esc(order.username) + ')' : ''}`,
-      `ID: ${order.uid}`,
+      `الطريقة: ${order.method === 'vodafone' ? 'فودافون كاش' : 'أورنج كاش'}`, '━━━━━━━━━━━━',
+      `العميل: ${esc(order.name)}${order.username ? ' (@' + esc(order.username) + ')' : ''}`, `ID: ${order.uid}`,
     ].join('\n');
 
     const sent = await tg('sendMessage', {
-      chat_id: ADMIN_CHAT_ID,
-      text,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [[
-          { text: '✅ قبول', callback_data: `acc:${order.id}` },
-          { text: '❌ رفض', callback_data: `rej:${order.id}` },
-        ]],
-      },
+      chat_id: ADMIN_CHAT_ID, text, parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[{ text: '✅ قبول', callback_data: `acc:${order.id}` }, { text: '❌ رفض', callback_data: `rej:${order.id}` }]] },
     });
-    if (!sent || !sent.ok) {
-      throw httpError(502, 'admin notify failed: ' + (sent?.description || 'unknown'));
-    }
+    if (!sent || !sent.ok) throw httpError(502, 'admin notify failed');
 
-    await redis('SET', `order:${order.id}`, JSON.stringify(order));
-    await redis('LPUSH', `user:${user.id}:orders`, order.id);
-
+    await order.save();
     res.json({ id: order.id });
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
-  }
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 app.get('/api/orders', async (req, res) => {
   try {
     const user = validateInitData(req.query.initData);
-    const ids = (await redis('LRANGE', `user:${user.id}:orders`, 0, 49)) || [];
-    if (!ids.length) return res.json({ orders: [] });
-    const raw = await redis('MGET', ...ids.map((id) => `order:${id}`));
-    res.json({ orders: raw.filter(Boolean).map((s) => JSON.parse(s)) });
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
-  }
+    await connectDB();
+    const orders = await Order.find({ uid: user.id }).sort({ ts: -1 }).limit(50).lean();
+    res.json({ orders });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
-// Webhook البوت
 app.post('/api/telegram', async (req, res) => {
   const upd = req.body || {};
   try {
@@ -238,34 +202,19 @@ app.post('/api/telegram', async (req, res) => {
     if (msg && msg.text) {
       const text = msg.text.trim();
       const chatId = msg.chat.id;
-
       if (text.startsWith('/start')) {
-        await tg('sendMessage', {
-          chat_id: chatId,
-          text: welcomeText(),
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [[{ text: '🚀 فتح المنصة', web_app: { url: SITE_URL } }]],
-          },
-        });
+        await tg('sendMessage', { chat_id: chatId, text: welcomeText(), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '🚀 فتح المنصة', web_app: { url: SITE_URL } }]] } });
         return res.send('ok');
       }
-
       if (text === '/id') {
-        await tg('sendMessage', {
-          chat_id: chatId,
-          text: `ID بتاعك: <code>${msg.from.id}</code>`,
-          parse_mode: 'HTML',
-        });
+        await tg('sendMessage', { chat_id: chatId, text: `ID بتاعك: <code>${msg.from.id}</code>`, parse_mode: 'HTML' });
         return res.send('ok');
       }
     }
 
     const cq = upd.callback_query;
     if (!cq) return res.send('ok');
-
-    const answer = (text, alert = false) =>
-      tg('answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: alert });
+    const answer = (text, alert = false) => tg('answerCallbackQuery', { callback_query_id: cq.id, text, show_alert: alert });
 
     if (String(cq.from.id) !== String(ADMIN_CHAT_ID)) {
       await answer('غير مصرح', true);
@@ -273,47 +222,26 @@ app.post('/api/telegram', async (req, res) => {
     }
 
     const [action, id] = String(cq.data || '').split(':');
-    const raw = await redis('GET', `order:${id}`);
-    if (!raw) {
-      await answer('الطلب مش موجود');
-      return res.send('ok');
-    }
-
-    const order = JSON.parse(raw);
-    if (order.status !== 'processing') {
-      await answer('الطلب اتعالج قبل كده');
-      return res.send('ok');
-    }
+    await connectDB();
+    const order = await Order.findOne({ id });
+    if (!order) { await answer('الطلب مش موجود'); return res.send('ok'); }
+    if (order.status !== 'processing') { await answer('الطلب اتعالج قبل كده'); return res.send('ok'); }
 
     order.status = action === 'acc' ? 'done' : 'rejected';
     order.processedAt = Date.now();
-    await redis('SET', `order:${id}`, JSON.stringify(order));
+    await order.save();
 
     const label = order.status === 'done' ? '✅ تم القبول' : '❌ تم الرفض';
     await answer(label);
-
-    await tg('editMessageText', {
-      chat_id: cq.message.chat.id,
-      message_id: cq.message.message_id,
-      text: `${cq.message.text}\n\n${label}`,
-    });
-
-    await tg('sendMessage', {
-      chat_id: order.uid,
-      text: order.status === 'done'
-        ? `✅ تم قبول طلبك ${id}\nهيتم تنفيذه في أقرب وقت.`
-        : `❌ تم رفض طلبك ${id}\nلو عندك استفسار تواصل مع الدعم.`,
-    });
-  } catch (e) {
-    console.error(e);
-  }
+    await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: `${cq.message.text}\n\n${label}` });
+    await tg('sendMessage', { chat_id: order.uid, text: order.status === 'done' ? `✅ تم قبول طلبك ${id}\nهيتم تنفيذه في أقرب وقت.` : `❌ تم رفض طلبك ${id}\nلو عندك استفسار تواصل مع الدعم.` });
+  } catch (e) { console.error(e); }
   res.send('ok');
 });
 
 app.use((req, res) => res.status(404).end());
 
 module.exports = app;
-
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log(`http://localhost:${port}`));
